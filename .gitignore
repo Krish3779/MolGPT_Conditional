@@ -1,10 +1,2 @@
 __pycache__/
 *.pyc
-datasets/
-weights/
-cond_gpt/
-*.pt
-*.log
-grid_*.png
-gen_*.csv
-test_run_gen.csv
