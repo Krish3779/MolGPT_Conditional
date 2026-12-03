@@ -125,7 +125,9 @@ if __name__ == '__main__':
         model = GPT(mconf)
 
 
-        model.load_state_dict(torch.load(args.model_weight))
+        sd = torch.load(args.model_weight)
+        sd = {k: v for k, v in sd.items() if not k.endswith('attn.mask')}
+        model.load_state_dict(sd, strict=False)
         model.to('cuda')
         print('Model loaded')
 

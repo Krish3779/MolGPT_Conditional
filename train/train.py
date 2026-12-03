@@ -2,7 +2,14 @@ import pandas as pd
 import argparse
 from utils import set_seed
 import numpy as np
-import wandb
+import os, json
+try:
+    import wandb
+except ImportError:           # wandb optional: fall back to a no-op logger
+    class _W:
+        def init(self, *a, **k): pass
+        def log(self, *a, **k): pass
+    wandb = _W()
 
 import torch
 import torch.nn as nn
@@ -34,7 +41,7 @@ if __name__ == '__main__':
     # parser.add_argument('--property', type=str, default = 'qed', help="which property to use for condition", required=False)
     parser.add_argument('--props', nargs="+", default=['qed'],
                         help="properties to be used for condition", required=False)
-    parser.add_argument('--num_props', type=int, default = 0, help="number of properties to use for condition", required=False)
+    parser.add_argument('--num_props', type=int, default = None, help="number of properties to use for condition", required=False)
     # parser.add_argument('--prop1_unique', type=int, default = 0, help="unique values in that property", required=False)
     parser.add_argument('--n_layer', type=int, default=8,
                         help="number of layers", required=False)
@@ -46,12 +53,14 @@ if __name__ == '__main__':
                         help="total epochs", required=False)
     parser.add_argument('--batch_size', type=int, default=512,
                         help="batch size", required=False)
-    parser.add_argument('--learning_rate', type=int,
+    parser.add_argument('--learning_rate', type=float,
                         default=6e-4, help="learning rate", required=False)
     parser.add_argument('--lstm_layers', type=int, default=0,
                         help="number of layers in lstm", required=False)
 
     args = parser.parse_args()
+    if args.num_props is None:      # default: one input per property column
+        args.num_props = len(args.props)
 
     set_seed(42)
 
@@ -126,15 +135,23 @@ if __name__ == '__main__':
     valid_dataset = SmileDataset(args, vsmiles, whole_string, max_len, prop=vprop, aug_prob=0, scaffold=vscaffold, scaffold_maxlen= scaffold_max_len)
 
     mconf = GPTConfig(train_dataset.vocab_size, train_dataset.max_len, num_props=num_props,  # args.num_props,
-                        n_layer=args.n_layer, n_head=args.n_head, n_embd=args.n_embd, scaffold=args.scaffold, scaffold_maxlen=scaffold_max_len,
+                        n_layer=args.n_layer, n_head=args.n_head, n_embd=args.n_embd, scaffold=args.scaffold, scaffold_maxlen=scaffold_max_len if args.scaffold else 0,
                         lstm=args.lstm, lstm_layers=args.lstm_layers)
     model = GPT(mconf)
 
     tconf = TrainerConfig(max_epochs=args.max_epochs, batch_size=args.batch_size, learning_rate=args.learning_rate,
                             lr_decay=True, warmup_tokens=0.1*len(train_data)*max_len, final_tokens=args.max_epochs*len(train_data)*max_len,
-                            num_workers=10, ckpt_path=f'../cond_gpt/weights/{args.run_name}.pt', block_size=train_dataset.max_len, generate=False)
+                            num_workers=2, ckpt_path=f'weights/{args.run_name}.pt', block_size=train_dataset.max_len, generate=False)
+    os.makedirs('weights', exist_ok=True)
+    stoi = {ch: i for i, ch in enumerate(sorted(whole_string))}
+    json.dump({'stoi': stoi, 'props': args.props, 'num_props': args.num_props,
+               'vocab_size': train_dataset.vocab_size, 'block_size': train_dataset.max_len,
+               'scaffold': args.scaffold, 'scaffold_maxlen': scaffold_max_len if args.scaffold else 0,
+               'n_layer': args.n_layer, 'n_head': args.n_head, 'n_embd': args.n_embd,
+               'lstm': args.lstm, 'lstm_layers': args.lstm_layers},
+              open(f'weights/{args.run_name}.json', 'w'), indent=2)
     trainer = Trainer(model, train_dataset, valid_dataset,
                         tconf, train_dataset.stoi, train_dataset.itos)
     df = trainer.train(wandb)
-
-    df.to_csv(f'{args.run_name}.csv', index=False)
+    if df is not None:
+        df.to_csv(f'{args.run_name}.csv', index=False)

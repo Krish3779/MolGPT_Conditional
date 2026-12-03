@@ -16,7 +16,7 @@ from torch.utils.data.dataloader import DataLoader
 from torch.cuda.amp import GradScaler
 
 from utils import check_novelty, sample, canonic_smiles
-from moses.utils import get_mol
+from utils import get_mol
 import re
 import pandas as pd
 from rdkit import Chem
@@ -165,7 +165,7 @@ class Trainer:
                 regex = re.compile(pattern)
                 context = "C"
                 for i in range(2):
-                    x = torch.tensor([self.stoi[s] for s in regex.findall(context)], dtype=torch.long)[None,...].repeat(512, 1).to('cuda')
+                    x = torch.tensor([self.stoi[s] for s in regex.findall(context)], dtype=torch.long)[None,...].repeat(512, 1).to(self.device)
                     p = None
                     sca = None
                     y = sample(model, x, self.config.block_size, temperature=0.8, sample=True, top_k=10, prop = p, scaffold = sca)

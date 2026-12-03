@@ -3,7 +3,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
-from moses.utils import get_mol
+from rdkit import Chem
+def get_mol(smiles):
+    """Same behaviour as moses.utils.get_mol: Mol or None if invalid."""
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None or mol.GetNumAtoms() == 0:
+        return None
+    return mol
 from rdkit import Chem
    
 import numpy as np

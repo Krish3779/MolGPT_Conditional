@@ -3,6 +3,7 @@ from torch.utils.data import Dataset
 from utils import SmilesEnumerator
 import numpy as np
 import re
+import math
 
 class SmileDataset(Dataset):
 
