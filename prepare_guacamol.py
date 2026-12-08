@@ -24,9 +24,12 @@ RDLogger.DisableLog('rdApp.*')
 REGEX = re.compile(r"(\[[^\]]+]|<|Br?|Cl?|N|O|S|P|F|I|b|c|n|o|s|p|\(|\)|\.|=|#|-|\+|\\|\/|:|~|@|\?|>|\*|\$|\%[0-9]{2}|[0-9])")
 
 
-def read_smiles(path, source):
+def read_smiles(path, source, limit=None, seed=42):
+    """Read one SMILES per line. If limit is set, randomly keep only `limit` lines BEFORE any RDKit work."""
     with open(path) as f:
         smi = [l.split()[0] for l in f if l.strip()]
+    if limit and len(smi) > limit:
+        smi = pd.Series(smi).sample(limit, random_state=seed).tolist()
     return pd.DataFrame({'smiles': smi, 'source': source})
 
 
@@ -55,17 +58,23 @@ def main():
     ap.add_argument('--out_dir', default='datasets')
     ap.add_argument('--max_tokens', type=int, default=100, help='drop SMILES with more tokens than this')
     ap.add_argument('--keep_stereo', action='store_true', help='keep @, /, \\ (default: strip stereo -> smaller vocab)')
-    ap.add_argument('--max_train', type=int, default=None, help='random subset of train for quick runs')
+    ap.add_argument('--max_train', type=int, default=None, help='random subset of train for quick runs (applied BEFORE cleaning, so it is fast)')
+    ap.add_argument('--max_eval', type=int, default=None, help='random subset size for val and test (default: 10000 when --max_train is set)')
     ap.add_argument('--seed', type=int, default=42)
     a = ap.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
     rep = {}
 
-    parts = {'train': read_smiles(a.train, 'train'), 'val': read_smiles(a.valid, 'val')}
+    # take ~10% extra so that after removing invalid/duplicate/too-long rows we can still trim to max_train
+    train_limit = int(a.max_train * 1.1) if a.max_train else None
+    eval_limit = a.max_eval or (10000 if a.max_train else None)
+    parts = {'train': read_smiles(a.train, 'train', train_limit, a.seed),
+             'val': read_smiles(a.valid, 'val', eval_limit, a.seed)}
     if a.test:
-        parts['test'] = read_smiles(a.test, 'test')
+        parts['test'] = read_smiles(a.test, 'test', eval_limit, a.seed)
     for k, v in parts.items():
         rep[f'{k}_raw'] = len(v)
+        print(f'cleaning {k}: {len(v)} molecules ...', flush=True)
         parts[k] = clean(v, a.keep_stereo, a.max_tokens, rep, k)
 
     # no molecule may appear in more than one split (prevents leakage)
